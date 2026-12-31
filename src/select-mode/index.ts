@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import artifact from "@actions/artifact";
 import * as core from "@actions/core";
+import { isForgejo } from "../forgejo.ts";
 import { readChangesetState } from "../readChangesetState.ts";
 import {
   execChangesetsCli,
@@ -42,7 +43,8 @@ async function main() {
       [result.publishPlanPath],
       path.dirname(result.publishPlanPath),
       {
-        skipArchive: true,
+        // Forgejo only supports zipped artifacts
+        skipArchive: !isForgejo(),
         retentionDays: 30,
       },
     );

@@ -18,13 +18,16 @@ overrides:
   typedarray.prototype.slice: npm:@nolyfill/typedarray.prototype.slice@^1
   which-typed-array: npm:@nolyfill/which-typed-array@^1
 
+patchedDependencies:
+  '@actions/artifact': d9891210231ae97dd8704bf30aebedc814f727db98fc4e15138725f7e3c5e5df
+
 importers:
 
   .:
     dependencies:
       '@actions/artifact':
         specifier: ^6.3.1
-        version: 6.3.1
+        version: 6.3.1(patch_hash=d9891210231ae97dd8704bf30aebedc814f727db98fc4e15138725f7e3c5e5df)
       '@actions/core':
         specifier: ^3.0.1
         version: 3.0.1
@@ -1561,7 +1564,7 @@ packages:
 
 snapshots:
 
-  '@actions/artifact@6.3.1':
+  '@actions/artifact@6.3.1(patch_hash=d9891210231ae97dd8704bf30aebedc814f727db98fc4e15138725f7e3c5e5df)':
     dependencies:
       '@actions/core': 3.0.1
       '@actions/github': 9.1.1

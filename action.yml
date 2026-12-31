@@ -43,6 +43,7 @@ inputs:
   push-with-git-cli:
     description: >
       Whether to use the Git CLI instead of the GitHub API to push release commits and tags.
+      Always enabled on Forgejo.
       Defaults to `false`. When using the GitHub API, commits and tags are signed using
       GitHub's GPG key and attributed to the user or app that owns the `github-token`.
     required: false

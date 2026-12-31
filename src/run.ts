@@ -12,6 +12,13 @@ import {
 import { context } from "@actions/github";
 import type { PreState } from "@changesets/types";
 import { type Package, getPackages } from "@manypkg/get-packages";
+import {
+  findForgejoPullRequest,
+  isDraftTitle,
+  isForgejo,
+  retryForgejoRelease,
+  toDraftTitle,
+} from "./forgejo.ts";
 import type { GitHub } from "./github.ts";
 import type { Octokit } from "./octokit.ts";
 import { readChangesetState } from "./readChangesetState.ts";
@@ -54,13 +61,15 @@ const createRelease = async (
     );
   }
 
-  await octokit.rest.repos.createRelease({
-    name: tagName,
-    tag_name: tagName,
-    body: changelogEntry.content,
-    prerelease: pkg.packageJson.version.includes("-"),
-    ...context.repo,
-  });
+  const create = () =>
+    octokit.rest.repos.createRelease({
+      name: tagName,
+      tag_name: tagName,
+      body: changelogEntry.content,
+      prerelease: pkg.packageJson.version.includes("-"),
+      ...context.repo,
+    });
+  await (isForgejo() ? retryForgejoRelease(create) : create());
 };
 
 type PublishOptions = {
@@ -279,7 +288,9 @@ export function getVersionPrBody({
   prBodyMaxCharacters,
   branch,
 }: GetMessageOptions) {
-  const messageHeader = `This PR was opened by the [Changesets release](https://github.com/changesets/action) GitHub action. When you're ready to do a release, you can merge this and ${
+  const messageHeader = `This PR was opened by the [Changesets release](https://github.com/changesets/action) ${
+    isForgejo() ? "Forgejo" : "GitHub"
+  } action. When you're ready to do a release, you can merge this and ${
     hasPublishScript
       ? `the packages will be published to npm automatically`
       : `publish to npm yourself or [setup this action to publish automatically](https://github.com/changesets/action#with-publishing)`
@@ -344,6 +355,52 @@ type RunVersionResult = {
   pullRequestNumber: number;
 };
 
+async function createOrUpdateForgejoPullRequest({
+  octokit,
+  head,
+  base,
+  title,
+  body,
+  prDraft,
+}: {
+  octokit: Octokit;
+  head: string;
+  base: string;
+  title: string;
+  body: string;
+  prDraft?: "always" | "create";
+}): Promise<RunVersionResult> {
+  const existingPullRequest = await findForgejoPullRequest(octokit, {
+    ...context.repo,
+    head,
+    base,
+  });
+
+  if (!existingPullRequest) {
+    core.info("Creating pull request");
+    const { data: newPullRequest } = await octokit.rest.pulls.create({
+      ...context.repo,
+      base,
+      head,
+      title: prDraft != null ? toDraftTitle(title) : title,
+      body,
+    });
+    return { pullRequestNumber: newPullRequest.number };
+  }
+
+  core.info(`Updating found pull request #${existingPullRequest.number}`);
+  // The draft state is part of the title, so keep it when updating the title
+  const isDraft =
+    prDraft === "always" || isDraftTitle(existingPullRequest.title);
+  await octokit.rest.pulls.update({
+    ...context.repo,
+    pull_number: existingPullRequest.number,
+    title: isDraft ? toDraftTitle(title) : title,
+    body,
+  });
+  return { pullRequestNumber: existingPullRequest.number };
+}
+
 export async function runVersion({
   script,
   github,
@@ -397,6 +454,29 @@ export async function runVersion({
   const finalCommitMessage = `${commitMessage}${
     preState ? ` (${preState.tag})` : ""
   }`;
+
+  if (isForgejo()) {
+    await github.pushChanges({
+      branch: versionBranch,
+      message: finalCommitMessage,
+    });
+    return createOrUpdateForgejoPullRequest({
+      octokit,
+      head: versionBranch,
+      base: branch,
+      title: finalPrTitle,
+      body: getVersionPrBody({
+        hasPublishScript,
+        preState,
+        branch,
+        changedPackagesInfo: (await changedPackagesInfoPromises).toSorted(
+          sortTheThings,
+        ),
+        prBodyMaxCharacters,
+      }),
+      prDraft,
+    });
+  }
 
   const existingPullRequests = await octokit.rest.pulls.list({
     ...context.repo,

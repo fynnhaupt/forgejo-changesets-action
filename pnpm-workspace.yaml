@@ -21,3 +21,5 @@ overrides:
 
 shellEmulator: true
 trustPolicy: no-downgrade
+patchedDependencies:
+  "@actions/artifact": patches/@actions__artifact.patch
