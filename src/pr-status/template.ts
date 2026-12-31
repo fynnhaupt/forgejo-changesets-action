@@ -9,6 +9,8 @@ export function getNewChangesetUrl(
 ) {
   const fileName = humanId({ separator: "-", capitalize: false });
   if (isForgejo()) {
+    // AGit pull requests have no branch to create the file on
+    if (headRef.startsWith("refs/")) return;
     // Forgejo does not support prefilling the file content
     const encodedRef = headRef.split("/").map(encodeURIComponent).join("/");
     return `${headRepoUrl}/_new/${encodedRef}?filename=.changeset/${fileName}.md`;

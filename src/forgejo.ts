@@ -1,3 +1,4 @@
+import { setTimeout } from "node:timers/promises";
 import type { Octokit } from "./octokit.ts";
 
 /**
@@ -8,6 +9,29 @@ import type { Octokit } from "./octokit.ts";
  */
 export function isForgejo() {
   return process.env.FORGEJO_ACTIONS === "true";
+}
+
+/**
+ * Retry creating a release while Forgejo is still processing the pushed tag.
+ *
+ * Forgejo records pushed tags asynchronously as tag-only releases, which the
+ * API then turns into full releases. If the tag gets recorded in the middle of
+ * the request, it fails with a conflict or a database error instead.
+ */
+export async function retryForgejoRelease<T>(
+  createRelease: () => Promise<T>,
+  { retries = 4, delay = 1000 } = {},
+): Promise<T> {
+  try {
+    return await createRelease();
+  } catch (err) {
+    const status = (err as { status?: number }).status;
+    if (retries === 0 || (status !== 409 && status !== 500)) {
+      throw err;
+    }
+    await setTimeout(delay);
+    return retryForgejoRelease(createRelease, { retries: retries - 1, delay });
+  }
 }
 
 // Forgejo marks a pull request as draft through its title. These are the

@@ -44,6 +44,12 @@ export async function getCommentMessage(context: PullRequestContext) {
     : message;
 }
 
+function getNewChangesetLink(what: string, url: string | undefined) {
+  return url
+    ? `\n\n[Click here if you're a maintainer who wants to add ${what} to this PR](${url})`
+    : "";
+}
+
 function getTemplateMessage(templateContent: string) {
   return `\
 <details>
@@ -58,7 +64,7 @@ ${templateContent.trimEnd()}
 
 function getApproveMessage(
   commitSha: string,
-  newChangesetUrl: string,
+  newChangesetUrl: string | undefined,
   releasePlan: ReleasePlan,
 ) {
   return `\
@@ -70,14 +76,12 @@ Latest commit: ${commitSha}
 
 ${getReleasePlanMessage(releasePlan)}
 
-Not sure what this means? [Click here to learn what changesets are](https://changesets.dev/faq).
-
-[Click here if you're a maintainer who wants to add another changeset to this PR](${newChangesetUrl})`;
+Not sure what this means? [Click here to learn what changesets are](https://changesets.dev/faq).${getNewChangesetLink("another changeset", newChangesetUrl)}`;
 }
 
 function getAbsentMessage(
   commitSha: string,
-  newChangesetUrl: string,
+  newChangesetUrl: string | undefined,
   releasePlan: ReleasePlan,
 ) {
   return `\
@@ -89,9 +93,7 @@ Merging this PR will not cause a version bump for any packages. If these changes
 
 ${getReleasePlanMessage(releasePlan)}
 
-[Click here to learn what changesets are, and how to add one](https://changesets.dev/faq).
-
-[Click here if you're a maintainer who wants to add a changeset to this PR](${newChangesetUrl})`;
+[Click here to learn what changesets are, and how to add one](https://changesets.dev/faq).${getNewChangesetLink("a changeset", newChangesetUrl)}`;
 }
 
 function getReleasePlanMessage(releasePlan: ReleasePlan) {

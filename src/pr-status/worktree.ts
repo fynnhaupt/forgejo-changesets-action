@@ -43,7 +43,10 @@ function getRefs(context: PullRequestContext): Record<"base" | "head", Ref> {
     head: {
       fetchSource: context.head.repo.clone_url,
       local: `refs/changesets-action-pr-status/head/${suffix}`,
-      remote: `refs/heads/${context.head.ref}`,
+      // Forgejo's AGit pull requests have no branch, but a full ref instead
+      remote: context.head.ref.startsWith("refs/")
+        ? context.head.ref
+        : `refs/heads/${context.head.ref}`,
     },
   };
 }

@@ -16,6 +16,7 @@ import {
   findForgejoPullRequest,
   isDraftTitle,
   isForgejo,
+  retryForgejoRelease,
   toDraftTitle,
 } from "./forgejo.ts";
 import type { GitHub } from "./github.ts";
@@ -60,13 +61,15 @@ const createRelease = async (
     );
   }
 
-  await octokit.rest.repos.createRelease({
-    name: tagName,
-    tag_name: tagName,
-    body: changelogEntry.content,
-    prerelease: pkg.packageJson.version.includes("-"),
-    ...context.repo,
-  });
+  const create = () =>
+    octokit.rest.repos.createRelease({
+      name: tagName,
+      tag_name: tagName,
+      body: changelogEntry.content,
+      prerelease: pkg.packageJson.version.includes("-"),
+      ...context.repo,
+    });
+  await (isForgejo() ? retryForgejoRelease(create) : create());
 };
 
 type PublishOptions = {

@@ -3,6 +3,7 @@ import * as github from "@actions/github";
 import { writeChangeset } from "@changesets/write";
 import { exec } from "tinyexec";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { retryForgejoRelease } from "./forgejo.ts";
 import { GitHub } from "./github.ts";
 import { getNewChangesetUrl } from "./pr-status/template.ts";
 import { runVersion } from "./run.ts";
@@ -148,6 +149,33 @@ describe("Forgejo", () => {
       expect(mocks.create).not.toHaveBeenCalled();
     },
   );
+
+  it("retries releases that conflict with the pushed tag", async () => {
+    const create = vi
+      .fn()
+      .mockRejectedValueOnce({ status: 409 })
+      .mockRejectedValueOnce({ status: 500 })
+      .mockResolvedValue("release");
+    expect(await retryForgejoRelease(create, { delay: 0 })).toBe("release");
+    expect(create).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    [403, 1],
+    [409, 5],
+  ])("gives up on status %d after %d attempts", async (status, attempts) => {
+    const create = vi.fn().mockRejectedValue({ status });
+    await expect(retryForgejoRelease(create, { delay: 0 })).rejects.toEqual({
+      status,
+    });
+    expect(create).toHaveBeenCalledTimes(attempts);
+  });
+
+  it("does not link to the new file page for AGit pull requests", () => {
+    expect(
+      getNewChangesetUrl("https://forgejo.test/o/r", "refs/pull/1/head", ""),
+    ).toBeUndefined();
+  });
 
   it("links to Forgejo's new file page", () => {
     expect(
