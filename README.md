@@ -13,6 +13,44 @@ This repo contains a collection of GitHub Actions for [Changesets](https://chang
 - [changesets/action/pr-status](./pr-status/README.md): Generate changeset status in PRs.
 - [changesets/action/pr-comment](./pr-comment/README.md): Create or update comments on PRs.
 
+## Using on Forgejo
+
+This fork also runs on [Forgejo Actions](https://forgejo.org/docs/latest/user/actions/). Forgejo is detected automatically, and all actions listed above are supported. It was tested with Forgejo 17.0 and Forgejo Runner 13.3.
+
+The action needs Node.js 24 or later in the job's container image, e.g. by using the runner label `docker:docker://node:24-bookworm`.
+
+```yaml
+# .forgejo/workflows/release.yml
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  release:
+    runs-on: docker
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - uses: https://github.com/fynnhaupt/forgejo-changesets-action@main
+        with:
+          publish-script: npx changeset publish
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }} # referenced in the .npmrc of your repository
+```
+
+Sub-actions are used the same way, e.g. `https://github.com/fynnhaupt/forgejo-changesets-action/version@main`.
+
+Differences to GitHub:
+
+- Commits and tags are always pushed using the Git CLI, regardless of `push-with-git-cli`. If no git user is configured, `forgejo-actions` is used.
+- Draft pull requests are marked using the `WIP:` title prefix. If your instance changed `WORK_IN_PROGRESS_PREFIXES`, it needs to still include `WIP:`.
+- Pull requests created with the automatic token do not trigger other workflows. Pass an access token with write access to the repository and issues through `github-token` if you need that.
+- Use `@changesets/changelog-git` instead of `@changesets/changelog-github`, as the latter needs GitHub's API.
+- Forgejo cannot prefill new files, so the `pr-status` comment contains the changeset template to copy instead.
+
 ## changesets/action
 
 This action handles versioning and publishing of packages. It's the equivalent of setting up the `changesets/action/select-mode`, `changesets/action/version`, and `changesets/action/publish` actions in a workflow, but with the required permissions combined.
@@ -50,19 +88,19 @@ If using [trusted publishing](https://docs.npmjs.com/trusted-publishers), it's r
 
 <!-- api-start -->
 
-| Inputs                   | Description                                                                                                                                                                                                                                               |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `github-token`           | The GitHub token to use for authentication. Defaults to the GitHub-provided token. To use a custom token, pass it explicitly to this input.                                                                                                               |
-| `publish-script`         | The command to use to build and publish packages                                                                                                                                                                                                          |
-| `version-script`         | The command to update version, edit CHANGELOG, read and delete changesets. Default to `changeset version` if not provided                                                                                                                                 |
-| `commit-message`         | The commit message. Default to `Version Packages`                                                                                                                                                                                                         |
-| `pr-title`               | The pull request title. Default to `Version Packages`                                                                                                                                                                                                     |
-| `pr-draft`               | Controls draft PR behavior. Use 'create' to create new version PRs as draft, or 'always' to also convert existing version PRs back to draft when updating them.                                                                                           |
-| `pr-base-branch`         | Sets the base branch of the PR. Defaults to `github.ref_name`.                                                                                                                                                                                            |
-| `create-github-releases` | Whether to create Github releases after publish                                                                                                                                                                                                           |
-| `push-git-tags`          | Whether to create git tags after publish. If `create-github-releases` is set to `true`, this option will also always be `true`.                                                                                                                           |
-| `push-with-git-cli`      | Whether to use the Git CLI instead of the GitHub API to push release commits and tags. Defaults to `false`. When using the GitHub API, commits and tags are signed using GitHub's GPG key and attributed to the user or app that owns the `github-token`. |
-| `cwd`                    | The working directory to execute Changesets in. Defaults to the root of the repository.                                                                                                                                                                   |
+| Inputs                   | Description                                                                                                                                                                                                                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `github-token`           | The GitHub token to use for authentication. Defaults to the GitHub-provided token. To use a custom token, pass it explicitly to this input.                                                                                                                                          |
+| `publish-script`         | The command to use to build and publish packages                                                                                                                                                                                                                                     |
+| `version-script`         | The command to update version, edit CHANGELOG, read and delete changesets. Default to `changeset version` if not provided                                                                                                                                                            |
+| `commit-message`         | The commit message. Default to `Version Packages`                                                                                                                                                                                                                                    |
+| `pr-title`               | The pull request title. Default to `Version Packages`                                                                                                                                                                                                                                |
+| `pr-draft`               | Controls draft PR behavior. Use 'create' to create new version PRs as draft, or 'always' to also convert existing version PRs back to draft when updating them.                                                                                                                      |
+| `pr-base-branch`         | Sets the base branch of the PR. Defaults to `github.ref_name`.                                                                                                                                                                                                                       |
+| `create-github-releases` | Whether to create Github releases after publish                                                                                                                                                                                                                                      |
+| `push-git-tags`          | Whether to create git tags after publish. If `create-github-releases` is set to `true`, this option will also always be `true`.                                                                                                                                                      |
+| `push-with-git-cli`      | Whether to use the Git CLI instead of the GitHub API to push release commits and tags. Always enabled on Forgejo. Defaults to `false`. When using the GitHub API, commits and tags are signed using GitHub's GPG key and attributed to the user or app that owns the `github-token`. |
+| `cwd`                    | The working directory to execute Changesets in. Defaults to the root of the repository.                                                                                                                                                                                              |
 
 | Outputs              | Description                                                                                                                                      |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |

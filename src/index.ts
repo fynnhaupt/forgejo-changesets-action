@@ -1,4 +1,5 @@
 import * as core from "@actions/core";
+import { isForgejo } from "./forgejo.ts";
 import { GitHub } from "./github.ts";
 import { readChangesetState } from "./readChangesetState.ts";
 import { runPublish, runVersion } from "./run.ts";
@@ -32,7 +33,13 @@ async function main() {
   throwOnRemovedCommitModeInput();
 
   const githubToken = getRequiredInput("github-token");
-  if (process.env.GITHUB_TOKEN && process.env.GITHUB_TOKEN !== githubToken) {
+  // Forgejo runners always set GITHUB_TOKEN to the automatic token, so it differs
+  // from any custom token there without the user having configured anything.
+  if (
+    !isForgejo() &&
+    process.env.GITHUB_TOKEN &&
+    process.env.GITHUB_TOKEN !== githubToken
+  ) {
     throw new Error(
       'The GITHUB_TOKEN environment variable is set and does not match the "github-token" input. ' +
         'Please pass the custom GitHub token to the "github-token" input and ' +

@@ -1,0 +1,95 @@
+diff --git a/lib/internal/download/download-artifact.js b/lib/internal/download/download-artifact.js
+index 9fed92e49d53c62cadb113475754acfbeb4d3dd6..0fd0ccd49e06f6266ed98e7a4ff66ea0b8039a23 100644
+--- a/lib/internal/download/download-artifact.js
++++ b/lib/internal/download/download-artifact.js
+@@ -17,7 +17,7 @@ import * as core from '@actions/core';
+ import * as httpClient from '@actions/http-client';
+ import unzip from 'unzip-stream';
+ import { getUserAgentString } from '../shared/user-agent.js';
+-import { getGitHubWorkspaceDir } from '../shared/config.js';
++import { getGitHubWorkspaceDir, isForgejo } from '../shared/config.js';
+ import { internalArtifactTwirpClient } from '../shared/artifact-twirp-client.js';
+ import { Int64Value } from '../../generated/index.js';
+ import { getBackendIdsFromToken } from '../shared/util.js';
+@@ -73,7 +73,9 @@ export function streamExtractExternal(url_1, directory_1) {
+         // Check if the URL path ends with .zip (ignoring query parameters)
+         const urlPath = new URL(url).pathname.toLowerCase();
+         const urlEndsWithZip = urlPath.endsWith('.zip');
+-        const isZip = mimeType === 'application/zip' ||
++        // Forgejo stores every v4 artifact as a zip, but serves it as application/octet-stream
++        const isZip = isForgejo() ||
++            mimeType === 'application/zip' ||
+             mimeType === 'application/x-zip-compressed' ||
+             mimeType === 'application/zip-compressed' ||
+             urlEndsWithZip;
+diff --git a/lib/internal/shared/config.js b/lib/internal/shared/config.js
+index df06c36c2b152dea62df48d576948f6fce4279ff..166a7af0bfd087e224ef3368aa7d118d489bedaf 100644
+--- a/lib/internal/shared/config.js
++++ b/lib/internal/shared/config.js
+@@ -19,7 +19,14 @@ export function getResultsServiceUrl() {
+     }
+     return new URL(resultsUrl).origin;
+ }
++// Forgejo implements the v4 artifact backend, but not the v7 additions to it.
++export function isForgejo() {
++    return process.env['FORGEJO_ACTIONS'] === 'true';
++}
+ export function isGhes() {
++    if (isForgejo()) {
++        return false;
++    }
+     const ghUrl = new URL(process.env['GITHUB_SERVER_URL'] || 'https://github.com');
+     const hostname = ghUrl.hostname.trimEnd().toUpperCase();
+     const isGitHubHost = hostname === 'GITHUB.COM';
+diff --git a/lib/internal/upload/blob-upload.js b/lib/internal/upload/blob-upload.js
+index 885022f956b3667be42e187f96bc485f6cc96828..ef4b6f01c0bf5b1157d6f16e3fe3fe5d4beac300 100644
+--- a/lib/internal/upload/blob-upload.js
++++ b/lib/internal/upload/blob-upload.js
+@@ -8,7 +8,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
+     });
+ };
+ import { BlobClient } from '@azure/storage-blob';
+-import { getUploadChunkSize, getConcurrency, getUploadChunkTimeout } from '../shared/config.js';
++import { isForgejo, getUploadChunkSize, getConcurrency, getUploadChunkTimeout } from '../shared/config.js';
+ import * as core from '@actions/core';
+ import * as crypto from 'crypto';
+ import * as stream from 'stream';
+@@ -33,6 +33,13 @@ export function uploadToBlobStorage(authenticatedUploadURL, uploadStream, conten
+         });
+         const maxConcurrency = getConcurrency();
+         const bufferSize = getUploadChunkSize();
++        if (isForgejo()) {
++            // The signature of Forgejo's upload URL ends with a raw `=`, which the Azure SDK
++            // drops when it appends its own query parameters. Encode it to keep it intact.
++            const url = new URL(authenticatedUploadURL);
++            url.search = url.searchParams.toString();
++            authenticatedUploadURL = url.href;
++        }
+         const blobClient = new BlobClient(authenticatedUploadURL);
+         const blockBlobClient = blobClient.getBlockBlobClient();
+         core.debug(`Uploading artifact to blob storage with maxConcurrency: ${maxConcurrency}, bufferSize: ${bufferSize}, contentType: ${contentType}`);
+diff --git a/lib/internal/upload/upload-artifact.js b/lib/internal/upload/upload-artifact.js
+index 6423f085981546b3070e554d19a26f192f580502..348a5e29815282c8f0f11f57391eb1e9d5a321ba 100644
+--- a/lib/internal/upload/upload-artifact.js
++++ b/lib/internal/upload/upload-artifact.js
+@@ -10,6 +10,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
+ import * as core from '@actions/core';
+ import * as fs from 'fs';
+ import * as path from 'path';
++import { isForgejo } from '../shared/config.js';
+ import { getExpiration } from './retention.js';
+ import { validateArtifactName } from './path-and-artifact-name-validation.js';
+ import { internalArtifactTwirpClient } from '../shared/artifact-twirp-client.js';
+@@ -56,8 +57,10 @@ export function uploadArtifact(name, files, rootDirectory, options) {
+             workflowRunBackendId: backendIds.workflowRunBackendId,
+             workflowJobRunBackendId: backendIds.workflowJobRunBackendId,
+             name,
+-            mimeType: StringValue.create({ value: contentType }),
+-            version: 7
++            // Forgejo rejects requests containing fields it does not know
++            ...(isForgejo()
++                ? { version: 4 }
++                : { mimeType: StringValue.create({ value: contentType }), version: 7 })
+         };
+         // if there is a retention period, add it to the request
+         const expiresAt = getExpiration(options === null || options === void 0 ? void 0 : options.retentionDays);

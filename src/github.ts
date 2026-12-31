@@ -3,6 +3,7 @@ import * as core from "@actions/core";
 import { exec, getExecOutput } from "@actions/exec";
 import { context } from "@actions/github";
 import { commitChangesSinceBase } from "@changesets/ghcommit";
+import { isForgejo } from "./forgejo.ts";
 import { setupOctokit, type Octokit } from "./octokit.ts";
 
 type GitOptions = {
@@ -82,7 +83,8 @@ export class GitHub {
   }) {
     this.#githubToken = options.githubToken;
     this.cwd = options.cwd;
-    this.pushWithGitCli = options.pushWithGitCli ?? false;
+    // Forgejo has no API to create commits from a local diff or to create git refs
+    this.pushWithGitCli = isForgejo() || (options.pushWithGitCli ?? false);
     this.serverUrl = (
       options.serverUrl ??
       context.serverUrl ??
@@ -193,6 +195,16 @@ export class GitHub {
       },
     );
     if (authorIdentity.exitCode === 0 && committerIdentity.exitCode === 0) {
+      return;
+    }
+    if (isForgejo()) {
+      core.info("Setting git user to forgejo-actions");
+      await exec("git", ["config", "user.name", "forgejo-actions"], {
+        cwd: this.cwd,
+      });
+      await exec("git", ["config", "user.email", "noreply@forgejo.org"], {
+        cwd: this.cwd,
+      });
       return;
     }
     core.info("Setting git user to github-actions[bot]");

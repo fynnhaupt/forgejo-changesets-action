@@ -6,6 +6,7 @@ import type {
   VersionType,
 } from "@changesets/types";
 import { markdownTable } from "markdown-table";
+import { isForgejo } from "../forgejo.ts";
 import {
   getNewChangesetTemplateContent,
   getNewChangesetUrl,
@@ -32,11 +33,27 @@ export async function getCommentMessage(context: PullRequestContext) {
     templateContent,
   );
 
-  if (releasePlan.changesets.length > 0) {
-    return getApproveMessage(context.head.sha, newChangesetUrl, releasePlan);
-  } else {
-    return getAbsentMessage(context.head.sha, newChangesetUrl, releasePlan);
-  }
+  const message =
+    releasePlan.changesets.length > 0
+      ? getApproveMessage(context.head.sha, newChangesetUrl, releasePlan)
+      : getAbsentMessage(context.head.sha, newChangesetUrl, releasePlan);
+
+  // Forgejo cannot prefill the new file, so provide the content to copy instead
+  return isForgejo()
+    ? `${message}\n\n${getTemplateMessage(templateContent)}`
+    : message;
+}
+
+function getTemplateMessage(templateContent: string) {
+  return `\
+<details>
+<summary>Changeset template to copy into the new file</summary>
+
+\`\`\`md
+${templateContent.trimEnd()}
+\`\`\`
+
+</details>`;
 }
 
 function getApproveMessage(

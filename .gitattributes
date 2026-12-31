@@ -1,0 +1,3 @@
+# Generated or hash-sensitive files must be byte-identical on every platform
+dist/** -text linguist-generated
+patches/** -text
